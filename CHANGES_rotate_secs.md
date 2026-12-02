@@ -1,4 +1,4 @@
-# `--rotate_secs` / `--no_data_timeout` 変更箇所一覧
+# `--rotate_secs` / `--no_data_timeout` / `--secs 0` 変更箇所一覧
 
 - ブランチ: `feature/rotate-secs`(ベース: `main` の `0c942456`)
 - 行番号は、このブランチの変更後ファイルのものです。
@@ -10,6 +10,7 @@
 |---|---|---|
 | `--rotate_secs N` | なし(分割しない) | 時計の N 秒境界で CSV を切り替えます。`3600` で毎正時です。`--max_rows` とは同時に指定できません。 |
 | `--no_data_timeout N` | `600`(10分) | センサーデータが N 秒届かないと、エラーログを出して終了コード 1 で終了します。`0` で従来どおり無期限に待ちます。 |
+| `--secs 0` | (`--secs` の既定値は従来どおり `5`) | `0` を指定すると、Ctrl-C か `--no_data_timeout` で止まるまで無期限に記録します(2026-12-02 追加)。負の値、`inf`、`nan` はエラーです。 |
 
 ## 変更箇所
 
@@ -17,22 +18,26 @@
 
 | 行 | 変更内容 |
 |---|---|
-| 38 | `accl_fn` を import(例外クラスの参照用) |
-| 275-277 | `--max_rows` を `--rotate_secs` との排他グループに移動 |
-| 284-290 | `--rotate_secs` を追加 |
-| 291-298 | `--no_data_timeout` を追加 |
-| 300-305 | `--rotate_secs` は 1 以上、`--no_data_timeout` は 0 以上かを検証 |
-| 393 | `device_cfg` に `no_data_timeout` を追加 |
-| 413, 416-417 | ファイル名の共通部分 `name_suffix` を保持(`set_writer()` が渡したリストを書き換えるためコピーする) |
-| 419-420 | `read_sample` の選択と `exit_code` の初期化 |
-| 424-427 | 最初のサンプルを受信してから CSV を作成するよう変更 |
-| 433-435, 448, 462 | ヘッダは列名の行だけを書く(`meta=False`) |
-| 438-440 | 現在の時間区分 `rotate_period` を初期化 |
-| 443 | サンプルの読み出しをループ先頭に移動 |
-| 449-462 | 時間区分が変わったら新しい CSV とヘッダを作成(ファイル名は境界の時刻) |
-| 466-468 | `NoDataTimeoutError` を捕捉してエラーログを出力し、`exit_code = 1` を設定 |
-| 469-470 | `log.write_footer()` の呼び出しを削除(フッターを書かない) |
-| 471 | `sys.exit(0)` を `sys.exit(exit_code)` に変更 |
+| 32 | `itertools` を import(`--secs 0` の無限ループ用) |
+| 39 | `accl_fn` を import(例外クラスの参照用) |
+| 91 | `--secs` のヘルプに `0` の意味を追記 |
+| 276-278 | `--max_rows` を `--rotate_secs` との排他グループに移動 |
+| 285-291 | `--rotate_secs` を追加 |
+| 292-299 | `--no_data_timeout` を追加 |
+| 301-308 | `--rotate_secs` は 1 以上、`--no_data_timeout` は 0 以上、`--secs` は 0 以上の有限値かを検証 |
+| 396 | `device_cfg` に `no_data_timeout` を追加 |
+| 412-413 | `--secs 0` のとき無期限に記録する `read_forever` を設定 |
+| 418, 421-422 | ファイル名の共通部分 `name_suffix` を保持(`set_writer()` が渡したリストを書き換えるためコピーする) |
+| 424-425 | `read_sample` の選択と `exit_code` の初期化 |
+| 429-432 | 最初のサンプルを受信してから CSV を作成するよう変更 |
+| 438-440, 454, 468 | ヘッダは列名の行だけを書く(`meta=False`) |
+| 442-443 | `read_forever` なら `itertools.count()` で無期限にループ |
+| 444-446 | 現在の時間区分 `rotate_period` を初期化 |
+| 449 | サンプルの読み出しをループ先頭に移動 |
+| 455-468 | 時間区分が変わったら新しい CSV とヘッダを作成(ファイル名は境界の時刻) |
+| 472-474 | `NoDataTimeoutError` を捕捉してエラーログを出力し、`exit_code = 1` を設定 |
+| 475-476 | `log.write_footer()` の呼び出しを削除(フッターを書かない) |
+| 477 | `sys.exit(0)` を `sys.exit(exit_code)` に変更 |
 
 ### `src/esensorlib/accl_fn.py`
 

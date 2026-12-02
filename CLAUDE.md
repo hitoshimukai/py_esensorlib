@@ -7,6 +7,7 @@ Epson のセンサー用 Python ライブラリの fork です。Raspberry Pi �
 - `origin` はユーザーの fork(`hitoshimukai/py_esensorlib`)です。fetch は HTTPS、push は SSH(`git@github.com:hitoshimukai/py_esensorlib.git`)です。この Mac には HTTPS の認証情報がなく、`gh` も入っていません。
 - `upstream` は元の配布元(`cubicleguy/py_esensorlib`)です。push 権限はありません。
 - 作業ブランチだった `feature/rotate-secs` は、2026-11-26 に `main` へマージしました。`main` は upstream に fork の変更を加えた状態です。
+- `deploy` は Pi で使うブランチです(ユーザー指定)。`main` から `CLAUDE.md` を削除したものです。`main` の変更は `main` を `deploy` に merge して反映します。`CLAUDE.md` は modify/delete の衝突になるので、`git rm CLAUDE.md` で削除のまま解決します。
 - commit と push は、ユーザーに頼まれたときだけ行います。
 - ソースと `README.md` の改行コードは CRLF です。編集しても CRLF を保ってください。LF に変わると diff が全行になります。
 - `README.md` は fork で追加・変更した部分だけを日本語で説明しています。fork 元の説明は、fork 元の README へのリンクで済ませています。
@@ -16,6 +17,7 @@ Epson のセンサー用 Python ライブラリの fork です。Raspberry Pi �
 変更したファイルと行の一覧は `CHANGES_rotate_secs.md` にあります。`imu_logger` と `vibe_logger` は変更していません。
 
 - `--rotate_secs N`: 時計の N 秒境界で CSV を切り替えます。`--max_rows` とは同時に指定できません。`--max_rows` は行数で区切るので、欠損があると区切りが時刻からずれます。そのため採用しませんでした。
+- `--secs 0`: Ctrl-C か `--no_data_timeout` で止まるまで無期限に記録します(2026-12-02 追加)。ループを `range(num_samples)` から `itertools.count()` に替えるだけです。負の値、`inf`、`nan` はエラーにしています(fork 元では `--secs inf` が `OverflowError` になっていました)。運用の systemd ユニットも `--secs 0` にしました。
 - `--no_data_timeout N`: データが N 秒届かないと、終了コード 1 で終了します。既定値は 600 秒(ユーザー指定)で、`0` なら無期限に待ちます。実装は `accl_fn.py` の `_get_sample()` と例外クラス `NoDataTimeoutError` です。
 - CSV は最初のサンプルを受信してから作成します。1PPS が途絶したまま再起動を繰り返しても、ヘッダだけの CSV が増えないようにするためです。
 - CSV は列名の行とデータ行だけです。`#` で始まるヘッダ 3 行とフッターは書きません(ユーザー指定)。`helper.write_header(meta=False)` で列名の行だけを書き、`write_footer()` は呼びません。`helper` の既定値は従来どおりなので、`imu_logger` と `vibe_logger` は変わりません。
@@ -41,7 +43,7 @@ Raspberry Pi の実機では、`--rotate_secs 60 --secs 200` でファイルの�
 
 ## Raspberry Pi での使い方
 
-- Pi では `/home/gsi/py_esensorlib` に `feature/rotate-secs` を clone し、`/home/gsi/venv/bin/pip install -e` で入れています。変更の反映は、push のあと Pi で `git pull` するだけです。
+- Pi では `/home/gsi/py_esensorlib` に fork を clone して `deploy` ブランチを使い、`/home/gsi/venv/bin/pip install -e` で入れています。変更の反映は、push のあと Pi で `git pull` するだけです。
 - センサーは `/dev/ttyUSB0`(sensor1)と `/dev/ttyUSB1`(sensor2)の 2 台で、この割り当ては固定です。
 - 測定条件は `--drate 100 --model a370ad10 --ext_trigger 1pps_pos --counter --tempc --ndflags --chksm` です。
 

@@ -29,6 +29,7 @@ or CSV file. This also demonstrates using the esensorlib pkg.
 """
 
 import argparse
+import itertools
 import sys
 import time
 
@@ -87,7 +88,7 @@ def get_args():
     mutual_smpl_time.add_argument(
         "--secs",
         help="specifies time duration of reading sensor data in "
-        "seconds, default 5 seconds. Press CTRL-C to abort "
+        "seconds, default 5 seconds. 0 reads indefinitely. Press CTRL-C to abort "
         "and exit early.",
         type=float,
         default=5,
@@ -302,6 +303,8 @@ def get_args():
         parser.error("--rotate_secs must be greater than 0")
     if args.no_data_timeout < 0:
         parser.error("--no_data_timeout must not be negative")
+    if not 0 <= args.secs < float("inf"):
+        parser.error("--secs must be 0 or a positive finite number")
     return args
 
 
@@ -406,6 +409,8 @@ if __name__ == "__main__":
     num_samples = int(args.secs * args.drate)
     if args.samples:
         num_samples = args.samples
+    # --secs 0 reads until CTRL-C or --no_data_timeout
+    read_forever = not args.samples and args.secs == 0
 
     # If CSV enabled, send tuple of strings for filename creation
     # otherwise None means output to console
@@ -434,7 +439,8 @@ if __name__ == "__main__":
         # are omitted so the CSV holds just column names and data
         log.write_header(scale_mode=not args.noscale, meta=False)
         # If csv enabled show progress indicator
-        iter_samples = tqdm(range(num_samples)) if args.csv else range(num_samples)
+        samples = itertools.count() if read_forever else range(num_samples)
+        iter_samples = tqdm(samples) if args.csv else samples
         rotate_period = (
             int(time.time() // args.rotate_secs) if args.rotate_secs else None
         )
