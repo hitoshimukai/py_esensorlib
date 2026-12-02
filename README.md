@@ -12,6 +12,7 @@ Epson のセンシングデバイス用 Python ライブラリ [esensorlib](http
 |---|---|
 | `--rotate_secs N` | 時計の N 秒境界で CSV を切り替えます(新しいオプション) |
 | `--no_data_timeout N` | データが N 秒届かないと、終了コード 1 で終了します(新しいオプション、既定値 600) |
+| `--secs 0` | 止めるまで無期限に記録します(fork 元にない値) |
 | CSV の作成時期 | 最初のサンプルを受信してから CSV を作成します |
 | CSV の形式 | 列名の行とデータ行だけを書きます。`#` で始まるヘッダとフッターは書きません |
 
@@ -37,10 +38,10 @@ M-A370AD10 を 100 sps、1PPS 同期で記録し、毎正時に CSV を切り替
 python3 -m esensorlib.example.accl_logger -s /dev/ttyUSB0 \
     --drate 100 --model a370ad10 --ext_trigger 1pps_pos \
     --counter --tempc --ndflags --chksm \
-    --secs 31536000 --rotate_secs 3600 --csv --tag sensor1
+    --secs 0 --rotate_secs 3600 --csv --tag sensor1
 ```
 
-`--secs` は記録する総時間です。長期間の連続記録では、上の例のように大きな値(この例では 1 年)を指定します。
+`--secs 0` は、止めるまで無期限に記録する指定です(下の「`--secs 0`」を参照)。
 
 ## 追加したオプション
 
@@ -62,6 +63,15 @@ python3 -m esensorlib.example.accl_logger -s /dev/ttyUSB0 \
 外部トリガーや 1PPS を使っているとき、信号が途絶えるとセンサーは出力を止めます。fork 元のロガーはこのとき止まったままになります。このオプションで終了させ、systemd などで再起動できるようにしています。
 
 トリガーの間隔が N 秒より長い使い方をする場合は、N を大きくするか `0` を指定してください。
+
+### `--secs 0`
+
+`--secs` は記録する時間(秒)で、fork 元と同じく既定値は 5 秒です。fork では `0` を指定できるようにしました。`0` のときは、次のどれかで止まるまで無期限に記録します。
+
+- Ctrl-C(SIGINT)を受けた(systemd の停止を含む)
+- `--no_data_timeout` の時間、データが届かなかった
+
+fork 元では `--secs 0` は記録するサンプル数が 0 になるだけでした。負の値、`inf`、`nan` はエラーになります。
 
 ## 新しいオプションを指定しなくても変わる動作
 
@@ -95,7 +105,7 @@ systemd ユニットの例です(パスとポートは環境に合わせてく�
 [Service]
 Environment=TQDM_DISABLE=1
 WorkingDirectory=/path/to/output
-ExecStart=/path/to/python3 -m esensorlib.example.accl_logger -s /dev/ttyUSB0 --drate 100 --model a370ad10 --ext_trigger 1pps_pos --counter --tempc --ndflags --chksm --secs 31536000 --rotate_secs 3600 --csv
+ExecStart=/path/to/python3 -m esensorlib.example.accl_logger -s /dev/ttyUSB0 --drate 100 --model a370ad10 --ext_trigger 1pps_pos --counter --tempc --ndflags --chksm --secs 0 --rotate_secs 3600 --csv
 KillSignal=SIGINT
 TimeoutStopSec=30
 Restart=always
