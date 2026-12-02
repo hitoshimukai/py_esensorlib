@@ -51,5 +51,7 @@ Raspberry Pi の実機では、`--rotate_secs 60 --secs 200` でファイルの�
 
 ## 未追跡のファイル(commit しない)
 
-- `deploy/raspberry-pi/`: 運用一式の最初の版です。ユーザーの指示で commit しません。`gsi-gnss-accel-sw/systemd/` に移って更新が続いているので、こちらは古いコピーです。変更しないでください。
-- `m-a370_datasheet_j_rev20251023.pdf`: M-A370 のデータシート(日本語)です。1PPS は 4.11 節、FLAG レジスタは 6.4 節、COUNT レジスタは 6.5 節にあります。
+`tmp/` は `.gitignore` で除外しています。手元だけで使う資料を置きます。
+
+- `tmp/m-a370_datasheet_j_rev20251023.pdf`: M-A370 のデータシート(日本語)です。1PPS は 4.11 節、FLAG レジスタは 6.4 節、COUNT レジスタは 6.5 節にあります。
+- `tmp/accl_csv_columns.csv`: `accl_logger` の CSV の各列の意味をまとめた表です(BOM 付き UTF-8)。
