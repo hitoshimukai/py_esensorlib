@@ -21,6 +21,7 @@ Epson のセンサー用 Python ライブラリの fork です。Raspberry Pi �
 - `--no_data_timeout N`: データが N 秒届かないと、終了コード 1 で終了します。既定値は 600 秒(ユーザー指定)で、`0` なら無期限に待ちます。実装は `accl_fn.py` の `_get_sample()` と例外クラス `NoDataTimeoutError` です。
 - CSV は最初のサンプルを受信してから作成します。1PPS が途絶したまま再起動を繰り返しても、ヘッダだけの CSV が増えないようにするためです。
 - CSV は列名の行とデータ行だけです。`#` で始まるヘッダ 3 行とフッターは書きません(ユーザー指定)。`helper.write_header(meta=False)` で列名の行だけを書き、`write_footer()` は呼びません。`helper` の既定値は従来どおりなので、`imu_logger` と `vibe_logger` は変わりません。
+- CSV のファイル名は `<YYYYMMDD-HHMMSS>_<機種名>_<タグ>.csv`(例: `20261110-100000_A370AD10_sensor1.csv`)です(2026-12-22、ユーザー指定)。`--legacy_fname` を付けると、従来の長い名前(機種名、出力レート、フィルター、`SCL` などの略号入り)になります(ユーザー指定で残したオプション)。短い名前では `helper.set_writer(dev_info=False)` で `helper` による挿入を止め、機種名はセンサーの機種を確認した後に `accl_logger` が `accl.info["prod_id"]` から入れています。`helper` の既定値は従来どおりなので、`imu_logger` と `vibe_logger` の名前は変わりません。
 - `--rotate_secs` の 2 つ目以降のファイル名は境界の時刻から作ります。時刻を渡さない `time.strftime()` は Linux で粗い時計(C の `time()`)を読み、`time.time()` より数 ms 遅れるので、`050000` が `045959` になっていました。
 
 ## コードの注意点
