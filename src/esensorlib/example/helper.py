@@ -65,13 +65,15 @@ class LoggerHelper:
         If dev_info=False, the product ID, output rate and filter
         are not inserted into the filename
 
-    write(sample_data)
+    write(sample_data, extra=None)
         Write list or tuple of numbers (representing sensor data) to writer
+        If extra is given, append its values after sample_data
 
-    write_header(scale_mode=True, start_date=None, meta=True)
+    write_header(scale_mode=True, start_date=None, meta=True, extra_cols=None)
         Write rows of header info to writer and
         increment internal sample counter
         If meta=False, write only the column name row
+        If extra_cols is given, append them to the column name row
 
     write_footer(end_date=None)
         Write rows of footer info to writer
@@ -158,7 +160,7 @@ class LoggerHelper:
         except KeyboardInterrupt:
             pass
 
-    def write(self, sample_data=None):
+    def write(self, sample_data=None, extra=None):
         """Appends sample count to sample_data, formats,
         sends to writer object. If sample_data is None
         burst data is corrupted, and write error msg instead
@@ -167,6 +169,9 @@ class LoggerHelper:
         ----------
         sample_data : list or tuple
             iterable of numbers (expected to be return values from read_sample() method)
+        extra : list or tuple
+            optional values appended after sample_data, matching the
+            extra_cols passed to write_header()
 
         Returns
         -------
@@ -177,6 +182,8 @@ class LoggerHelper:
             row_data = [self._sample_count]
             if sample_data:
                 row_data.extend(sample_data)
+                if extra is not None:
+                    row_data.extend(extra)
                 # Send burst data to writer handle
                 self._csv_writer.writerow(row_data)
             else:
@@ -189,7 +196,9 @@ class LoggerHelper:
         except KeyboardInterrupt:
             pass
 
-    def write_header(self, scale_mode=True, start_date=None, meta=True):
+    def write_header(
+        self, scale_mode=True, start_date=None, meta=True, extra_cols=None
+    ):
         """Writes the header rows to the writer object
 
         Parameters
@@ -201,6 +210,8 @@ class LoggerHelper:
         meta : bool
             If False, write only the column name row and omit the "#" rows
             of device and scale factor info
+        extra_cols : list or tuple
+            optional column names appended to the column name row
         Returns
         -------
         None
@@ -434,6 +445,8 @@ class LoggerHelper:
                 # Raw Digital Mode
                 for key in self.dev_burst_fields:
                     header4.append(map_cols_unscaled.get(key))
+            if extra_cols is not None:
+                header4.extend(extra_cols)
             if meta:
                 self._csv_writer.writerows([header1, header2, header3, header4])
             else:
