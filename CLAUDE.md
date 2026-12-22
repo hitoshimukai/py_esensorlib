@@ -22,6 +22,7 @@ Epson のセンサー用 Python ライブラリの fork です。Raspberry Pi �
 - CSV は最初のサンプルを受信してから作成します。1PPS が途絶したまま再起動を繰り返しても、ヘッダだけの CSV が増えないようにするためです。
 - CSV は列名の行とデータ行だけです。`#` で始まるヘッダ 3 行とフッターは書きません(ユーザー指定)。`helper.write_header(meta=False)` で列名の行だけを書き、`write_footer()` は呼びません。`helper` の既定値は従来どおりなので、`imu_logger` と `vibe_logger` は変わりません。
 - CSV のファイル名は `<YYYYMMDD-HHMMSS>_<機種名>_<タグ>.csv`(例: `20261110-100000_A370AD10_sensor1.csv`)です(2026-12-22、ユーザー指定)。`--legacy_fname` を付けると、従来の長い名前(機種名、出力レート、フィルター、`SCL` などの略号入り)になります(ユーザー指定で残したオプション)。短い名前では `helper.set_writer(dev_info=False)` で `helper` による挿入を止め、機種名はセンサーの機種を確認した後に `accl_logger` が `accl.info["prod_id"]` から入れています。`helper` の既定値は従来どおりなので、`imu_logger` と `vibe_logger` の名前は変わりません。
+- `--pps_time`: 最後の 2 列 `PcTimeAtPps[unix]`(Unix 秒、小数 6 桁)と `PcTimeAtPps[JST]`(ISO 形式、ホストのタイムゾーン、マイクロ秒)に、Counter の bit 15(1PPS_COUNT)が直前のサンプルから反転した行にだけ、受信直後の同じ `time.time()` を書きます。ほかの行は 2 列とも空です(容量のため、ユーザー指定)。最初のサンプルは空、ファイルが変わっても直前の bit は引き継ぎ、壊れたバーストでは更新しません。`--counter` が必要です。gsi-gnss-accel-sw の後処理で GPS 時刻に換算するための列です(2026-12-22、gsi-gnss-accel-sw セッション経由の依頼)。追加列は `helper.write(extra=)` と `helper.write_header(extra_cols=)` で渡します。どちらも既定値では従来と同じ出力です。
 - `--rotate_secs` の 2 つ目以降のファイル名は境界の時刻から作ります。時刻を渡さない `time.strftime()` は Linux で粗い時計(C の `time()`)を読み、`time.time()` より数 ms 遅れるので、`050000` が `045959` になっていました。
 
 ## コードの注意点

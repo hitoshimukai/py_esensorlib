@@ -29,6 +29,7 @@ or CSV file. This also demonstrates using the esensorlib pkg.
 """
 
 import argparse
+import datetime
 import itertools
 import sys
 import time
@@ -204,6 +205,15 @@ def get_args():
     )
 
     parser.add_argument(
+        "--pps_time",
+        help="specifies to add PcTimeAtPps[unix] and PcTimeAtPps[JST] columns "
+        "holding the host time (Unix seconds and ISO 8601 in the local time "
+        "zone) when the 1PPS bit (bit 15) of the counter toggles; other rows "
+        "are left empty. Requires --counter.",
+        action="store_true",
+    )
+
+    parser.add_argument(
         "--ext_trigger",
         help="specifies the external trigger mode on EXT pin. "
         "NOTE: Refer to datasheet for valid settings for the model.",
@@ -313,6 +323,8 @@ def get_args():
         parser.error("--no_data_timeout must not be negative")
     if not 0 <= args.secs < float("inf"):
         parser.error("--secs must be 0 or a positive finite number")
+    if args.pps_time and not args.counter:
+        parser.error("--pps_time requires --counter")
     return args
 
 
@@ -439,11 +451,24 @@ if __name__ == "__main__":
     read_sample = accl.read_sample_unscaled if args.noscale else accl.read_sample
     exit_code = 0
 
+    # --pps_time: position of the counter in a sample, the extra column names,
+    # and the 1PPS bit of the previous sample (kept across file changes)
+    pps_counter_idx = None
+    extra_cols = None
+    prev_pps_bit = None
+    if args.pps_time:
+        if "counter" not in accl.burst_fields:
+            print("--pps_time requires the counter in the sensor burst output")
+            sys.exit(1)
+        pps_counter_idx = accl.burst_fields.index("counter")
+        extra_cols = ["PcTimeAtPps[unix]", "PcTimeAtPps[JST]"]
+
     accl.goto("sampling")
     try:
         # Wait for the first sample before creating the CSV so that repeated
         # restarts without incoming data do not leave header-only files
         first_sample = read_sample(verbose=args.verbose)
+        first_time = time.time()
 
         if args.csv and args.max_rows:
             # Append file_index for csv output and max_rows
@@ -454,7 +479,9 @@ if __name__ == "__main__":
             log.set_writer(to=fname_param, dev_info=args.legacy_fname)
         # Write only the column name row; the "#" header rows and the footer
         # are omitted so the CSV holds just column names and data
-        log.write_header(scale_mode=not args.noscale, meta=False)
+        log.write_header(
+            scale_mode=not args.noscale, meta=False, extra_cols=extra_cols
+        )
         # If csv enabled show progress indicator
         samples = itertools.count() if read_forever else range(num_samples)
         iter_samples = tqdm(samples) if args.csv else samples
@@ -463,14 +490,20 @@ if __name__ == "__main__":
         )
 
         for i in iter_samples:
-            sample = first_sample if i == 0 else read_sample(verbose=args.verbose)
+            if i == 0:
+                sample, sample_time = first_sample, first_time
+            else:
+                sample = read_sample(verbose=args.verbose)
+                sample_time = time.time()
             # Create new CSV with header info when max_rows exceeded and increment file_index
             if args.csv and args.max_rows and (i != 0) and (i % args.max_rows) == 0:
                 file_index = file_index + 1
                 log.set_writer(
                     to=fname_param + [f"{file_index:04}"], dev_info=args.legacy_fname
                 )
-                log.write_header(scale_mode=not args.noscale, meta=False)
+                log.write_header(
+                    scale_mode=not args.noscale, meta=False, extra_cols=extra_cols
+                )
             # Create new CSV with header info when crossing a wall-clock boundary
             if args.csv and args.rotate_secs:
                 current_period = int(time.time() // args.rotate_secs)
@@ -485,8 +518,25 @@ if __name__ == "__main__":
                         to=[time.strftime("%Y%m%d-%H%M%S", boundary)] + name_suffix,
                         dev_info=args.legacy_fname,
                     )
-                    log.write_header(scale_mode=not args.noscale, meta=False)
-            log.write(sample_data=sample)
+                    log.write_header(
+                        scale_mode=not args.noscale, meta=False, extra_cols=extra_cols
+                    )
+            # --pps_time: write the host time only on the row where the 1PPS
+            # bit toggles. Corrupted bursts are skipped and keep the previous bit.
+            extra = None
+            if args.pps_time:
+                extra = ["", ""]
+                if sample:
+                    pps_bit = sample[pps_counter_idx] & 0x8000
+                    if prev_pps_bit is not None and pps_bit != prev_pps_bit:
+                        extra = [
+                            f"{sample_time:.6f}",
+                            datetime.datetime.fromtimestamp(sample_time)
+                            .astimezone()
+                            .isoformat(timespec="microseconds"),
+                        ]
+                    prev_pps_bit = pps_bit
+            log.write(sample_data=sample, extra=extra)
     except KeyboardInterrupt:
         pass
     except accl_fn.NoDataTimeoutError as err:

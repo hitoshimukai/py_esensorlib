@@ -1,7 +1,7 @@
-# `--rotate_secs` / `--no_data_timeout` / `--secs 0` / `--legacy_fname` 変更箇所一覧
+# `--rotate_secs` / `--no_data_timeout` / `--secs 0` / `--legacy_fname` / `--pps_time` 変更箇所一覧
 
 - ブランチ: `feature/rotate-secs`(ベース: `main` の `0c942456`)
-- 行番号は、`main` の変更後ファイルのものです(2026-12-22 時点)。
+- 行番号は、`main` の変更後ファイルのものです(2026-12-22、`--pps_time` 追加時点)。
 - 対象は `accl_logger` のみです。`imu_logger` と `vibe_logger` は変更していません。
 
 ## 追加したオプション
@@ -12,6 +12,7 @@
 | `--no_data_timeout N` | `600`(10分) | センサーデータが N 秒届かないと、エラーログを出して終了コード 1 で終了します。`0` で従来どおり無期限に待ちます。 |
 | `--secs 0` | (`--secs` の既定値は従来どおり `5`) | `0` を指定すると、Ctrl-C か `--no_data_timeout` で止まるまで無期限に記録します(2026-12-02 追加)。負の値、`inf`、`nan` はエラーです。 |
 | `--legacy_fname` | なし(短いファイル名) | CSV のファイル名を従来の長い形式にします(2026-12-22 追加)。 |
+| `--pps_time` | なし(列を追加しない) | 最後に `PcTimeAtPps[unix]` と `PcTimeAtPps[JST]` の 2 列を追加し、Counter の bit 15(1PPS_COUNT)が反転した行にだけホストの時刻を書きます(2026-12-22 追加)。`--counter` が必要です。 |
 
 ## 変更箇所
 
@@ -19,30 +20,36 @@
 
 | 行 | 変更内容 |
 |---|---|
-| 32 | `itertools` を import(`--secs 0` の無限ループ用) |
-| 39 | `accl_fn` を import(例外クラスの参照用) |
-| 91 | `--secs` のヘルプに `0` の意味を追記 |
-| 276-282 | `--legacy_fname` を追加 |
-| 284-286 | `--max_rows` を `--rotate_secs` との排他グループに移動 |
-| 293-298 | `--rotate_secs` を追加 |
-| 300-307 | `--no_data_timeout` を追加 |
-| 309-316 | `--rotate_secs` は 1 以上、`--no_data_timeout` は 0 以上、`--secs` は 0 以上の有限値かを検証 |
-| 342-363 | ファイル名をタイムスタンプとタグから作り、設定の略号(`SCL` など)は `--legacy_fname` のときだけ付ける |
-| 392-394 | センサーの機種を確認した後、タイムスタンプの次に機種名を入れる(`--legacy_fname` でないとき) |
-| 411 | `device_cfg` に `no_data_timeout` を追加 |
-| 427-428 | `--secs 0` のとき無期限に記録する `read_forever` を設定 |
-| 433, 436-437 | ファイル名の共通部分 `name_suffix` を保持(`set_writer()` が渡したリストを書き換えるためコピーする) |
-| 439-440 | `read_sample` の選択と `exit_code` の初期化 |
-| 444-446 | 最初のサンプルを受信してから CSV を作成するよう変更 |
-| 450-454, 470-472, 484-487 | `set_writer()` に `dev_info=args.legacy_fname` を渡す(出力レートなどをファイル名に入れるのは `--legacy_fname` のときだけ) |
-| 455-457, 473, 488 | ヘッダは列名の行だけを書く(`meta=False`) |
-| 459 | `read_forever` なら `itertools.count()` で無期限にループ |
-| 461-463 | 現在の時間区分 `rotate_period` を初期化 |
-| 466 | サンプルの読み出しをループ先頭に移動 |
-| 474-488 | 時間区分が変わったら新しい CSV とヘッダを作成(ファイル名は境界の時刻) |
-| 492-494 | `NoDataTimeoutError` を捕捉してエラーログを出力し、`exit_code = 1` を設定 |
-| 495-496 | `log.write_footer()` の呼び出しを削除(フッターを書かない) |
-| 497 | `sys.exit(0)` を `sys.exit(exit_code)` に変更 |
+| 32 | `datetime` を import(`--pps_time` の時刻の書式用) |
+| 33 | `itertools` を import(`--secs 0` の無限ループ用) |
+| 40 | `accl_fn` を import(例外クラスの参照用) |
+| 92 | `--secs` のヘルプに `0` の意味を追記 |
+| 207-214 | `--pps_time` を追加 |
+| 286-292 | `--legacy_fname` を追加 |
+| 294-296 | `--max_rows` を `--rotate_secs` との排他グループに移動 |
+| 303-308 | `--rotate_secs` を追加 |
+| 310-317 | `--no_data_timeout` を追加 |
+| 319-325, 328 | `--rotate_secs` は 1 以上、`--no_data_timeout` は 0 以上、`--secs` は 0 以上の有限値かを検証 |
+| 326-327 | `--pps_time` に `--counter` がなければエラー |
+| 354-375 | ファイル名をタイムスタンプとタグから作り、設定の略号(`SCL` など)は `--legacy_fname` のときだけ付ける |
+| 404-406 | センサーの機種を確認した後、タイムスタンプの次に機種名を入れる(`--legacy_fname` でないとき) |
+| 423 | `device_cfg` に `no_data_timeout` を追加 |
+| 439-440 | `--secs 0` のとき無期限に記録する `read_forever` を設定 |
+| 445, 448-449 | ファイル名の共通部分 `name_suffix` を保持(`set_writer()` が渡したリストを書き換えるためコピーする) |
+| 451-452 | `read_sample` の選択と `exit_code` の初期化 |
+| 454-464 | `--pps_time` の準備(Counter の位置、追加する 2 列の列名、直前の bit 15) |
+| 468-470 | 最初のサンプルを受信してから CSV を作成するよう変更 |
+| 471 | 最初のサンプルの受信時刻を記録(`--pps_time` 用) |
+| 475-479, 501-503, 517-520 | `set_writer()` に `dev_info=args.legacy_fname` を渡す(出力レートなどをファイル名に入れるのは `--legacy_fname` のときだけ) |
+| 480-484, 504-506, 521-523 | ヘッダは列名の行だけを書く(`meta=False`)。`--pps_time` のときは 2 列の列名を追加(`extra_cols`) |
+| 486 | `read_forever` なら `itertools.count()` で無期限にループ |
+| 488-490 | 現在の時間区分 `rotate_period` を初期化 |
+| 493-497 | サンプルの読み出しをループ先頭に移動し、直後に受信時刻を記録 |
+| 507-523 | 時間区分が変わったら新しい CSV とヘッダを作成(ファイル名は境界の時刻) |
+| 524-539 | `--pps_time` のとき、bit 15 が反転した行にだけ受信時刻を 2 列に書く |
+| 542-544 | `NoDataTimeoutError` を捕捉してエラーログを出力し、`exit_code = 1` を設定 |
+| 545-546 | `log.write_footer()` の呼び出しを削除(フッターを書かない) |
+| 547 | `sys.exit(0)` を `sys.exit(exit_code)` に変更 |
 
 ### `src/esensorlib/accl_fn.py`
 
@@ -60,13 +67,18 @@
 | 行 | 変更内容 |
 |---|---|
 | 61-66 | クラスの docstring に `set_writer()` の `dev_info` を追記 |
-| 71-74 | クラスの docstring に `meta` を追記 |
-| 120 | `set_writer()` に引数 `dev_info`(既定値 `True`)を追加 |
-| 128-130 | docstring に `dev_info` を追記 |
-| 139-149 | `dev_info=False` のときは、機種名、出力レート、フィルターをファイル名に入れない |
-| 192 | `write_header()` に引数 `meta`(既定値 `True`)を追加 |
-| 201-203 | docstring に `meta` を追記 |
-| 437-440 | `meta=False` のときは列名の行だけを書く |
+| 68-70 | クラスの docstring に `write()` の `extra` を追記 |
+| 72-76 | クラスの docstring に `write_header()` の `meta` と `extra_cols` を追記 |
+| 122 | `set_writer()` に引数 `dev_info`(既定値 `True`)を追加 |
+| 130-132 | docstring に `dev_info` を追記 |
+| 141-151 | `dev_info=False` のときは、機種名、出力レート、フィルターをファイル名に入れない |
+| 163 | `write()` に引数 `extra`(既定値 `None`)を追加 |
+| 172-174 | docstring に `extra` を追記 |
+| 185-186 | `extra` があれば、データの後ろに追加する(壊れたバーストの行には付けない) |
+| 199-201 | `write_header()` に引数 `meta`(既定値 `True`)と `extra_cols`(既定値 `None`)を追加 |
+| 210-214 | docstring に `meta` と `extra_cols` を追記 |
+| 448-449 | `extra_cols` があれば、列名の行の後ろに追加する |
+| 450-453 | `meta=False` のときは列名の行だけを書く |
 
 既定値は従来と同じなので、`imu_logger` と `vibe_logger` の CSV とファイル名は変わりません。
 
@@ -89,6 +101,19 @@ fork 元の内容を削除し、fork で追加・変更した部分だけを説�
 - 列名の行は各ファイルの先頭に書かれます(`--max_rows` と同じ)。フッターは書きません。
 - 境界は Unix 時刻基準です。`3600` は日本時間の毎正時に一致しますが、`86400` は日本時間の 9:00 になります。
 
+## `--pps_time` の仕様
+
+GNSS の時刻とサンプルを対応付けるための列です。1PPS モードの Counter は、bit 15(1PPS_COUNT)が 1PPS ごとに反転し、bit 14:0 がサンプルごとに 1 増えます(データシート 4.11 節、6.5 節)。秒の中の位置は Counter から分かりますが、どの秒かは分からないので、秒の先頭の行にホストの時刻を残します。GPS 時刻への換算は gsi-gnss-accel-sw 側の後処理で行います(2026-12-22、gsi-gnss-accel-sw セッション経由のユーザー決定)。
+
+- 最後に次の 2 列を追加します。列名の行にも追加します。どちらも同じ `t = time.time()` から作ります(2 列にしたのは、gsi-gnss-accel-sw セッション経由のユーザーの追加指定)。
+  1. `PcTimeAtPps[unix]`: Unix 秒、小数 6 桁(`f"{t:.6f}"`)。例: `1766378463.117664`
+  2. `PcTimeAtPps[JST]`: ISO 形式(`datetime.fromtimestamp(t).astimezone().isoformat(timespec="microseconds")`)。例: `2026-12-22T13:41:03.117664+09:00`。ホストのタイムゾーンで書くので、JST になるのはホストが `Asia/Tokyo` のときです。
+- `t` は `read_sample()` の直後に取ります。Counter の bit 15 が直前のサンプルから反転した行にだけ 2 列とも書き、ほかの行は 2 列とも空文字です(容量を増やさないため、ユーザー指定)。
+- プロセス開始直後の最初のサンプルは、比較対象がないので空です。`--rotate_secs` や `--max_rows` でファイルが変わっても、直前の bit 15 は引き継ぎます。
+- 壊れたバーストの行は従来どおりエラーメッセージの行になり、直前の bit 15 も更新しません。反転した直後のサンプルが壊れていた場合は、次の正常な行に時刻が入ります。
+- Counter の位置は `accl.burst_fields.index("counter")` で求めます。`--counter` なしで指定すると、引数のエラーになります。
+- 指定しなければ、CSV は従来とバイト単位で同じです。
+
 ## 確認状況
 
 偽のセンサーと偽の時計で `accl_logger` 全体を動かすテストを行い、20 項目すべて合格しました。
@@ -97,3 +122,5 @@ fork 元の内容を削除し、fork で追加・変更した部分だけを説�
 - 未確認: 実機のセンサーと Raspberry Pi での動作
 
 `--legacy_fname` とファイル名の短縮(2026-12-22)は、同じ方法で 7 項目を確認しました。`--rotate_secs`、`--max_rows`、`--tag` なしのそれぞれで、短い名前(機種名入り)と `--legacy_fname` の名前が期待どおりになること、`helper.set_writer()` の既定の動作(`imu_logger` と `vibe_logger` の名前)が変わらないことです。実機では未確認です。
+
+`--pps_time`(2026-12-22)は、Counter の bit 15 を 100 サンプルごとに反転させる偽のセンサーで 17 項目を確認しました。2 列の列名、時刻が反転した行にだけ 2 列とも入り、値が受信直後のホストの時刻であること、毎正時のファイル切り替えをまたいでも新しいファイルの先頭行で正しく判定されること、最初のサンプルが空であること、壊れたバーストで誤判定しないこと、`--noscale` でも動くこと、`--counter` なしでエラーになることです。また、`--pps_time` なしの CSV は、変更前の版とバイト単位で同じでした(3 条件)。実機では未確認です。
