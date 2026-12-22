@@ -273,6 +273,14 @@ def get_args():
         default=None,
     )
 
+    group_csv.add_argument(
+        "--legacy_fname",
+        help="specifies to name CSV files with the model, output rate, "
+        "filter and output field settings as in the original package. "
+        "Otherwise, files are named <YYYYMMDD-HHMMSS>_<model>_<tag>.csv.",
+        action="store_true",
+    )
+
     mutual_split = group_csv.add_mutually_exclusive_group()
 
     mutual_split.add_argument(
@@ -331,22 +339,26 @@ if __name__ == "__main__":
         args.model = "auto"
         print("Model not specified, attempting to auto-detect")
 
-    # Generate filename based on specified settings
+    # Generate filename from the start time, the model and the optional tag,
+    # i.e. <YYYYMMDD-HHMMSS>_<model>_<tag>.csv (the model is inserted after
+    # the device is detected), or with --legacy_fname also from the specified
+    # settings (set_writer() then inserts model, rate, filter)
     if args.csv:
         fn_list = [time.strftime("%Y%m%d-%H%M%S")]
 
-        if args.noscale:
-            fn_list.append("NSCL")
-        else:
-            fn_list.append("SCL")
-        if args.ndflags:
-            fn_list.append("NDF")
-        if args.tempc:
-            fn_list.append("TC")
-        if args.counter:
-            fn_list.append("CNT")
-        if args.chksm:
-            fn_list.append("CHK")
+        if args.legacy_fname:
+            if args.noscale:
+                fn_list.append("NSCL")
+            else:
+                fn_list.append("SCL")
+            if args.ndflags:
+                fn_list.append("NDF")
+            if args.tempc:
+                fn_list.append("TC")
+            if args.counter:
+                fn_list.append("CNT")
+            if args.chksm:
+                fn_list.append("CHK")
         if args.tag:
             fn_list.append(args.tag)
 
@@ -377,6 +389,9 @@ if __name__ == "__main__":
     if args.flash_update:
         accl.backup_flash(verbose=args.verbose)
         sys.exit(0)
+    # Insert the detected model after the start time for the short filename
+    if args.csv and not args.legacy_fname:
+        fn_list.insert(1, accl.info.get("prod_id"))
     # Create configuration dict arguments
     device_cfg = {
         "dout_rate": args.drate,
@@ -432,9 +447,11 @@ if __name__ == "__main__":
 
         if args.csv and args.max_rows:
             # Append file_index for csv output and max_rows
-            log.set_writer(to=fname_param + [f"{file_index:04}"])
+            log.set_writer(
+                to=fname_param + [f"{file_index:04}"], dev_info=args.legacy_fname
+            )
         else:
-            log.set_writer(to=fname_param)
+            log.set_writer(to=fname_param, dev_info=args.legacy_fname)
         # Write only the column name row; the "#" header rows and the footer
         # are omitted so the CSV holds just column names and data
         log.write_header(scale_mode=not args.noscale, meta=False)
@@ -450,7 +467,9 @@ if __name__ == "__main__":
             # Create new CSV with header info when max_rows exceeded and increment file_index
             if args.csv and args.max_rows and (i != 0) and (i % args.max_rows) == 0:
                 file_index = file_index + 1
-                log.set_writer(to=fname_param + [f"{file_index:04}"])
+                log.set_writer(
+                    to=fname_param + [f"{file_index:04}"], dev_info=args.legacy_fname
+                )
                 log.write_header(scale_mode=not args.noscale, meta=False)
             # Create new CSV with header info when crossing a wall-clock boundary
             if args.csv and args.rotate_secs:
@@ -463,7 +482,8 @@ if __name__ == "__main__":
                     # e.g. "045959" for the file starting at 05:00:00
                     boundary = time.localtime(current_period * args.rotate_secs)
                     log.set_writer(
-                        to=[time.strftime("%Y%m%d-%H%M%S", boundary)] + name_suffix
+                        to=[time.strftime("%Y%m%d-%H%M%S", boundary)] + name_suffix,
+                        dev_info=args.legacy_fname,
                     )
                     log.write_header(scale_mode=not args.noscale, meta=False)
             log.write(sample_data=sample)

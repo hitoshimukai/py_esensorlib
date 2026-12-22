@@ -58,10 +58,12 @@ class LoggerHelper:
 
     Methods
     -------
-    set_writer(to=None)
+    set_writer(to=None, dev_info=True)
         If to=None, write() method sends to stdout.
         If to=list of strings, write() method sends to CSV file with
         filename generated joining list of strings
+        If dev_info=False, the product ID, output rate and filter
+        are not inserted into the filename
 
     write(sample_data)
         Write list or tuple of numbers (representing sensor data) to writer
@@ -115,7 +117,7 @@ class LoggerHelper:
     def __del__(self):
         self._close()
 
-    def set_writer(self, to=None):
+    def set_writer(self, to=None, dev_info=True):
         """Sets the writer to stdout if to=None or
            csv_writer object if to=list of strings
 
@@ -123,6 +125,9 @@ class LoggerHelper:
         ----------
         to : list
             list of strings to concatenate to a filename
+        dev_info : bool
+            If True, insert the product ID, output rate and filter
+            after the first string of the filename
 
         Returns
         -------
@@ -131,16 +136,17 @@ class LoggerHelper:
         try:
             if to is not None:
                 self._close()
-                to.insert(1, self.dev_info.get("prod_id"))
-                to.insert(
-                    2,
-                    str(
-                        self.dev_status.get("dout_rate")
-                        or str(self.dev_status.get("dout_rate_rmspp"))
-                    ),
-                )
-                if self.dev_status.get("filter_sel"):
-                    to.insert(3, str(self.dev_status.get("filter_sel", "NA")))
+                if dev_info:
+                    to.insert(1, self.dev_info.get("prod_id"))
+                    to.insert(
+                        2,
+                        str(
+                            self.dev_status.get("dout_rate")
+                            or str(self.dev_status.get("dout_rate_rmspp"))
+                        ),
+                    )
+                    if self.dev_status.get("filter_sel"):
+                        to.insert(3, str(self.dev_status.get("filter_sel", "NA")))
                 fname = "_".join(to)
                 fname = fname + ".csv"
                 self._csv_file = open(fname, "a", newline="", encoding="utf-8")
