@@ -45,6 +45,9 @@ SUPPORTED_MODELS = [
     "a370ad10",
 ]
 
+# --pps_time writes the host time in JST (UTC+9) regardless of the host time zone
+JST = datetime.timezone(datetime.timedelta(hours=9), "JST")
+
 
 def get_args():
     """
@@ -206,10 +209,10 @@ def get_args():
 
     parser.add_argument(
         "--pps_time",
-        help="specifies to add PcTimeAtPps[unix] and PcTimeAtPps[JST] columns "
-        "holding the host time (Unix seconds and ISO 8601 in the local time "
-        "zone) when the 1PPS bit (bit 15) of the counter toggles; other rows "
-        "are left empty. Requires --counter.",
+        help="specifies to add a PcTimeAtPps[JST] column holding the host time "
+        "in JST as YYYY-MM-DD HH:MM:SS.sss (milliseconds truncated) when the "
+        "1PPS bit (bit 15) of the counter toggles; other rows are left empty. "
+        "Requires --counter.",
         action="store_true",
     )
 
@@ -451,7 +454,7 @@ if __name__ == "__main__":
     read_sample = accl.read_sample_unscaled if args.noscale else accl.read_sample
     exit_code = 0
 
-    # --pps_time: position of the counter in a sample, the extra column names,
+    # --pps_time: position of the counter in a sample, the extra column name,
     # and the 1PPS bit of the previous sample (kept across file changes)
     pps_counter_idx = None
     extra_cols = None
@@ -461,7 +464,7 @@ if __name__ == "__main__":
             print("--pps_time requires the counter in the sensor burst output")
             sys.exit(1)
         pps_counter_idx = accl.burst_fields.index("counter")
-        extra_cols = ["PcTimeAtPps[unix]", "PcTimeAtPps[JST]"]
+        extra_cols = ["PcTimeAtPps[JST]"]
 
     accl.goto("sampling")
     try:
@@ -525,15 +528,16 @@ if __name__ == "__main__":
             # bit toggles. Corrupted bursts are skipped and keep the previous bit.
             extra = None
             if args.pps_time:
-                extra = ["", ""]
+                extra = [""]
                 if sample:
                     pps_bit = sample[pps_counter_idx] & 0x8000
                     if prev_pps_bit is not None and pps_bit != prev_pps_bit:
+                        # YYYY-MM-DD HH:MM:SS.sss in JST; isoformat() truncates
+                        # to milliseconds, so the second never rounds up
                         extra = [
-                            f"{sample_time:.6f}",
-                            datetime.datetime.fromtimestamp(sample_time)
-                            .astimezone()
-                            .isoformat(timespec="microseconds"),
+                            datetime.datetime.fromtimestamp(sample_time, JST)
+                            .replace(tzinfo=None)
+                            .isoformat(sep=" ", timespec="milliseconds")
                         ]
                     prev_pps_bit = pps_bit
             log.write(sample_data=sample, extra=extra)
